@@ -1,9 +1,10 @@
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
+import PosterShowcase from './PosterShowcase';
 
 const AboutPage = () => {
   return (
-    <main className="min-h-screen bg-white m-0">
+    <main className="min-h-screen bg-white m-0 overflow-x-hidden">
       <Navbar />
       <div className="max-w-full mx-auto bg-gradient-to-br from-green-50 via-white to-green-50 ">
         {/* Section 1 */}
@@ -88,7 +89,7 @@ const AboutPage = () => {
       </section>
 
       {/* Section 3 — Icons */}
-      <section className="flex flex-col md:flex-row justify-center items-center pt-[20px] pb-24 md:pb-[180px] gap-y-12 md:gap-y-0 md:gap-x-1 px-4 md:px-0">
+      <section className="flex flex-col md:flex-row justify-center items-center pt-[20px] pb-16 md:pb-24 gap-y-12 md:gap-y-0 md:gap-x-1 px-4 md:px-0">
         <div className="w-full md:w-1/3 flex flex-col items-center justify-center px-4">
           <img
             className="w-[75px] h-[75px]"
@@ -147,6 +148,7 @@ const AboutPage = () => {
           </p>
         </div>
       </section>
+      <PosterShowcase />
       <Footer />
     </main>
   );
