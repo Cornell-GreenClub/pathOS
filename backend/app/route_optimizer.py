@@ -30,12 +30,19 @@ class RouteOptimizer:
 
     def optimize_route(self, fuel_matrix, distance_matrix, elevation_matrix,
                        speed_matrix, weights, betas, base_vehicle_kg,
-                       location_names):
+                       location_names, seed=None):
         """
         Main entry point. Returns open-path route [0, ..., n-1].
         Index 0 (depot/start) and index n-1 (final destination) are fixed.
         All middle stops are reordered to minimize total fuel cost.
+
+        If `seed` is not None, the Simulated Annealing stage is made reproducible
+        by seeding the RNG. NOTE: the OR-Tools TSP stage uses a wall-clock time
+        limit and is not bit-reproducible even with a fixed seed — keep
+        SOLVER_TIME_LIMIT low and treat residual TSP variation as measurement noise.
         """
+        if seed is not None:
+            random.seed(seed)
         n = len(location_names)
         if n <= 2:
             logging.info("2 or fewer stops - no optimization needed.")

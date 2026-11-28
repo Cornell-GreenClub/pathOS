@@ -19,3 +19,9 @@ OSRM_WAKE_SECRET = os.environ.get('OSRM_WAKE_SECRET', None)
 
 # ORS API key for elevation queries (optional — falls back to 0 m if unset)
 ORS_API_KEY = os.environ.get('ORS_API_KEY', None)
+
+# Solver time budget (seconds) per TSP solve. Lower = faster and more reproducible.
+# GUIDED_LOCAL_SEARCH consumes the whole budget regardless of n, so this is the
+# dominant cost of a solve. At n<=40 the solver reaches near-optimal in well under
+# a second, so batch studies can set SOLVER_TIME_LIMIT=1 to stay tractable.
+SOLVER_TIME_LIMIT = int(os.environ.get('SOLVER_TIME_LIMIT', 10))
