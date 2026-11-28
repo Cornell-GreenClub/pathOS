@@ -1,0 +1,5 @@
+# Regenerable study artifacts — reproducible from the generator + seed list.
+instances/
+results/
+*.pyc
+__pycache__/
