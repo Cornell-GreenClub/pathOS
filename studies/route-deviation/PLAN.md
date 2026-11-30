@@ -163,7 +163,7 @@ sign of ΔCO₂ per instance.
 | Day | Work |
 |-----|------|
 | **Sat 11-28** | ✅ Finish PR #4 (E/D/T + seed + tunable solver); ✅ freeze this plan |
-| **Sun 11-29** | Core pipeline (paired session): merge PR #4 → main; instance generator; study runner; metrics module; **pilot 20–30 instances end-to-end**; cache matrices/geometry |
+| **Sun 11-29** | ✅ Core pipeline built: PR #4 merged; `generate_instances.py` (real OSRM path + `--from-fixtures`); `engine.py` (offline E/D/T); `metrics/` (ordering, geometry, outcomes); `run_study.py`; frozen `schema.py`. **Pilot ran end-to-end offline on the 10 `test_ten` fixtures → `results/pilot.csv` (30 rows). ✅ Issue 3 also completed early** (see §11). NOTE: the real ~120-instance generation against live OSRM has NOT run yet — do that when OSRM is up (`python generate_instances.py`). |
 | **Mon–Tue 11-30/12-01** | 3 one-hour issues (split with partner), done by Tue EOD — see below |
 | **Wed 12-02** | Run full ~120-instance batch (~minutes with cached data), generate final figures + table, drop into poster, submit by 11:59 pm |
 
@@ -178,8 +178,15 @@ sign of ΔCO₂ per instance.
   re-score with an independent model — stated plainly on the poster.
 - **Single region / single vehicle:** results scoped to one Ithaca box + a 9000 kg
   diesel; stated as scope, not generalized.
-- **Heuristic solver:** E/D/T are near-optimal, not proven-optimal; SA is seeded,
-  TSP has small residual variance (characterized by the noise floor).
+- **Heuristic solver:** SA is seeded and the TSP stage is now deterministic too
+  (stops on `SOLVER_SOLUTION_LIMIT`, not wall-clock — Issue 3A; verified
+  byte-identical over repeated runs on all 10 fixtures). **Matched-effort check
+  (Issue 3B):** eco gets TSP+SA while D/T get TSP only, which is fair *only if*
+  TSP already solves the linear distance/duration objectives to optimum. On
+  `test_ten` the TSP result matched the brute-force optimum with a **0.000 % gap
+  on all 10 instances**, so D and T need no SA and the eco-only SA asymmetry is
+  justified rather than a bias in E's favor. (Re-run `checks/solver_checks.py`
+  if the solver settings change.)
 - **Geometry = f(order):** by construction geometry deviation cannot exceed what
   reordering produces; segment Jaccard is descriptive only.
 - **No Monte Carlo / no traffic:** expected values are single-point, free-flow.

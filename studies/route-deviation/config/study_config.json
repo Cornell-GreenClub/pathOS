@@ -1,0 +1,38 @@
+{
+  "config_id": "rd-v1-frozen-2026-11-29",
+  "frozen_on": "2026-11-29",
+  "_comment": "Frozen configuration for the route-deviation study. Changing any value here means re-generating instances and re-running; record a new config_id if you do.",
+
+  "region_boxes": {
+    "ithaca_box_1": { "min_lat": 42.40, "max_lat": 42.48, "min_lng": -76.55, "max_lng": -76.45 }
+  },
+  "primary_region": "ithaca_box_1",
+
+  "vehicle": { "name": "diesel_9000kg", "weight_kg": 9000, "fuel_type": "diesel" },
+
+  "stop_counts": [5, 10, 20, 40],
+  "instances_per_count": 30,
+
+  "sampling": {
+    "uniform_fraction": 0.5,
+    "clustered_clusters": [2, 3, 4],
+    "cluster_radius_deg": 0.01,
+    "pickup_weight_kg_range": [0, 500]
+  },
+
+  "solver": {
+    "solution_limit": 100,
+    "time_limit_seconds": 30,
+    "seed_base": 1000
+  },
+
+  "noise_floor": {
+    "subsample_fraction": 0.2,
+    "seed_a": 101,
+    "seed_b": 202
+  },
+
+  "co2_kg_per_liter": { "diesel": 2.68, "gasoline": 2.31 },
+
+  "osrm_host": "http://127.0.0.1:5000"
+}
