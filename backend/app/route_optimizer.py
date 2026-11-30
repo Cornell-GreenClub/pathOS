@@ -25,8 +25,14 @@ class RouteOptimizer:
     def __init__(self, config):
         logging.info("Initializing RouteOptimizer...")
         self.config = config
-        self.solver_time_limit_seconds = int(config.get("SOLVER_TIME_LIMIT", 10))
-        logging.info(f"Optimizer ready (Time Limit: {self.solver_time_limit_seconds}s)")
+        # Deterministic stop for the TSP search (see _solve_tsp). The wall-clock
+        # time limit is now only a safety backstop.
+        self.solver_solution_limit = int(config.get("SOLVER_SOLUTION_LIMIT", 100))
+        self.solver_time_limit_seconds = int(config.get("SOLVER_TIME_LIMIT", 30))
+        logging.info(
+            f"Optimizer ready (Solution Limit: {self.solver_solution_limit}, "
+            f"Time Limit backstop: {self.solver_time_limit_seconds}s)"
+        )
 
     def optimize_route(self, fuel_matrix, distance_matrix, elevation_matrix,
                        speed_matrix, weights, betas, base_vehicle_kg,
@@ -37,9 +43,10 @@ class RouteOptimizer:
         All middle stops are reordered to minimize total fuel cost.
 
         If `seed` is not None, the Simulated Annealing stage is made reproducible
-        by seeding the RNG. NOTE: the OR-Tools TSP stage uses a wall-clock time
-        limit and is not bit-reproducible even with a fixed seed — keep
-        SOLVER_TIME_LIMIT low and treat residual TSP variation as measurement noise.
+        by seeding the RNG. The OR-Tools TSP stage is now also reproducible: it
+        stops on a fixed solution count (SOLVER_SOLUTION_LIMIT), not wall-clock
+        time, so the same input returns the same order on every run regardless of
+        CPU speed. (See _solve_tsp.)
         """
         if seed is not None:
             random.seed(seed)
@@ -275,6 +282,12 @@ class RouteOptimizer:
         params = pywrapcp.DefaultRoutingSearchParameters()
         params.first_solution_strategy = routing_enums_pb2.FirstSolutionStrategy.PATH_CHEAPEST_ARC
         params.local_search_metaheuristic = routing_enums_pb2.LocalSearchMetaheuristic.GUIDED_LOCAL_SEARCH
+        # Deterministic stop: GUIDED_LOCAL_SEARCH never terminates on its own, so it
+        # needs a limit. A wall-clock time limit stops at a CPU-speed-dependent point
+        # (non-reproducible); a solution-count limit stops at the same point every
+        # run. GLS emits a steady stream of solutions, so this limit is always
+        # reached. The time limit is kept only as a safety backstop.
+        params.solution_limit = self.solver_solution_limit
         params.time_limit.seconds = self.solver_time_limit_seconds
 
         logging.info(f"\nSolving TSP on fuel matrix ({n} stops, open path 0 -> {n-1}) using GUIDED_LOCAL_SEARCH...")

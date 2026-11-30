@@ -36,7 +36,9 @@ logging.basicConfig(
 app = Flask(__name__)
 CORS(app, resources={r"/*": {"origins": ["https://www.pathos.earth", "http://localhost:3000"]}})
 
-# Expose the (env-tunable) solver time budget to the optimizer.
+# Expose the (env-tunable) solver settings to the optimizer.
+# SOLVER_SOLUTION_LIMIT is the deterministic stop; SOLVER_TIME_LIMIT is a safety cap.
+app.config['SOLVER_SOLUTION_LIMIT'] = config.SOLVER_SOLUTION_LIMIT
 app.config['SOLVER_TIME_LIMIT'] = config.SOLVER_TIME_LIMIT
 
 try:
