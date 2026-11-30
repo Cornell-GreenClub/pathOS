@@ -30,12 +30,19 @@ class RouteOptimizer:
 
     def optimize_route(self, fuel_matrix, distance_matrix, elevation_matrix,
                        speed_matrix, weights, betas, base_vehicle_kg,
-                       location_names):
+                       location_names, seed=None):
         """
         Main entry point. Returns open-path route [0, ..., n-1].
         Index 0 (depot/start) and index n-1 (final destination) are fixed.
         All middle stops are reordered to minimize total fuel cost.
+
+        If `seed` is not None, the Simulated Annealing stage is made reproducible
+        by seeding the RNG. NOTE: the OR-Tools TSP stage uses a wall-clock time
+        limit and is not bit-reproducible even with a fixed seed — keep
+        SOLVER_TIME_LIMIT low and treat residual TSP variation as measurement noise.
         """
+        if seed is not None:
+            random.seed(seed)
         n = len(location_names)
         if n <= 2:
             logging.info("2 or fewer stops - no optimization needed.")
@@ -233,7 +240,7 @@ class RouteOptimizer:
 
     # ==================== TSP SOLVER ====================
 
-    def _solve_tsp(self, fuel_matrix, location_names):
+    def _solve_tsp(self, cost_matrix, location_names):
         """
         Solves open-path TSP: fixed start at index 0, fixed end at index n-1.
 
@@ -243,11 +250,11 @@ class RouteOptimizer:
         the solver into the shape: 0 -> [middle stops] -> n-1 -> depot (free arc).
         The phantom return leg is stripped before the route is returned.
         """
-        n = len(fuel_matrix)
+        n = len(cost_matrix)
         INF = 10 ** 9
 
         # Convert floats to ints — OR-Tools constraint solver requires integer costs.
-        int_matrix = [[int(round(fuel_matrix[i][j] * FUEL_SCALE))
+        int_matrix = [[int(round(cost_matrix[i][j] * FUEL_SCALE))
                         for j in range(n)] for i in range(n)]
 
         # Block middle stops (1..n-2) from returning to depot
