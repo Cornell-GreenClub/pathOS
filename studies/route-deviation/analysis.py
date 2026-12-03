@@ -31,12 +31,22 @@ def mean_ci(x):
     r = stats.bootstrap((x,), np.mean, confidence_level=0.95, n_resamples=10000, random_state=RANDOM_SEED)
     return [float(r.confidence_interval.low), float(r.confidence_interval.high)]
 
+def median_ci(x):
+    x = np.asarray(x, dtype=float)
+    if len(x) < 2 or np.allclose(x, x[0]):
+        m = float(np.median(x)) if len(x) else None
+        return [m, m]
+    r = stats.bootstrap((x,), np.median, confidence_level=0.95,
+                        n_resamples=10000, random_state=RANDOM_SEED,
+                        method="percentile")
+    return [float(r.confidence_interval.low), float(r.confidence_interval.high)]
+
 
 def summarize(x):
     x = np.asarray(x, dtype=float)
     if len(x) == 0:
         return {"median": None, "ci95": [None, None]}
-    return {"median": float(np.median(x)), "ci95": mean_ci(x)}
+    return {"median": float(np.median(x)), "ci95": median_ci(x)}
 
 
 def safe_wilcoxon(x, alternative):
@@ -141,7 +151,7 @@ def main(csv_path: Path):
     raw, keys, pairs_out = [], [], {}
     for pair in PAIRS:
         d = df[df["pair"] == pair]
-        h1_diff = d["kendall_tau_norm"] - d["kendall_tau_self"]
+        h1_diff = (d["kendall_tau_norm"] - d["kendall_tau_self"]).dropna()
         h1 = safe_wilcoxon(h1_diff, "greater")
         h1_rb = rank_biserial(h1_diff)
         h3 = safe_wilcoxon(d["d_co2_kg"], "less")

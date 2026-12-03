@@ -8,7 +8,7 @@
 
 ---
 
-## 1. Overview (plain language — for any teammate)
+## 1. Overview (non-technical)
 
 pathOS plans delivery routes. Given a list of stops, it can order them three ways:
 
