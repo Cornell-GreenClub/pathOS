@@ -25,17 +25,31 @@ class RouteOptimizer:
     def __init__(self, config):
         logging.info("Initializing RouteOptimizer...")
         self.config = config
-        self.solver_time_limit_seconds = int(config.get("SOLVER_TIME_LIMIT", 10))
-        logging.info(f"Optimizer ready (Time Limit: {self.solver_time_limit_seconds}s)")
+        # Deterministic stop for the TSP search (see _solve_tsp). The wall-clock
+        # time limit is now only a safety backstop.
+        self.solver_solution_limit = int(config.get("SOLVER_SOLUTION_LIMIT", 100))
+        self.solver_time_limit_seconds = int(config.get("SOLVER_TIME_LIMIT", 30))
+        logging.info(
+            f"Optimizer ready (Solution Limit: {self.solver_solution_limit}, "
+            f"Time Limit backstop: {self.solver_time_limit_seconds}s)"
+        )
 
     def optimize_route(self, fuel_matrix, distance_matrix, elevation_matrix,
                        speed_matrix, weights, betas, base_vehicle_kg,
-                       location_names):
+                       location_names, seed=None):
         """
         Main entry point. Returns open-path route [0, ..., n-1].
         Index 0 (depot/start) and index n-1 (final destination) are fixed.
         All middle stops are reordered to minimize total fuel cost.
+
+        If `seed` is not None, the Simulated Annealing stage is made reproducible
+        by seeding the RNG. The OR-Tools TSP stage is now also reproducible: it
+        stops on a fixed solution count (SOLVER_SOLUTION_LIMIT), not wall-clock
+        time, so the same input returns the same order on every run regardless of
+        CPU speed. (See _solve_tsp.)
         """
+        if seed is not None:
+            random.seed(seed)
         n = len(location_names)
         if n <= 2:
             logging.info("2 or fewer stops - no optimization needed.")
@@ -233,7 +247,7 @@ class RouteOptimizer:
 
     # ==================== TSP SOLVER ====================
 
-    def _solve_tsp(self, fuel_matrix, location_names):
+    def _solve_tsp(self, cost_matrix, location_names):
         """
         Solves open-path TSP: fixed start at index 0, fixed end at index n-1.
 
@@ -243,11 +257,11 @@ class RouteOptimizer:
         the solver into the shape: 0 -> [middle stops] -> n-1 -> depot (free arc).
         The phantom return leg is stripped before the route is returned.
         """
-        n = len(fuel_matrix)
+        n = len(cost_matrix)
         INF = 10 ** 9
 
         # Convert floats to ints — OR-Tools constraint solver requires integer costs.
-        int_matrix = [[int(round(fuel_matrix[i][j] * FUEL_SCALE))
+        int_matrix = [[int(round(cost_matrix[i][j] * FUEL_SCALE))
                         for j in range(n)] for i in range(n)]
 
         # Block middle stops (1..n-2) from returning to depot
@@ -268,6 +282,12 @@ class RouteOptimizer:
         params = pywrapcp.DefaultRoutingSearchParameters()
         params.first_solution_strategy = routing_enums_pb2.FirstSolutionStrategy.PATH_CHEAPEST_ARC
         params.local_search_metaheuristic = routing_enums_pb2.LocalSearchMetaheuristic.GUIDED_LOCAL_SEARCH
+        # Deterministic stop: GUIDED_LOCAL_SEARCH never terminates on its own, so it
+        # needs a limit. A wall-clock time limit stops at a CPU-speed-dependent point
+        # (non-reproducible); a solution-count limit stops at the same point every
+        # run. GLS emits a steady stream of solutions, so this limit is always
+        # reached. The time limit is kept only as a safety backstop.
+        params.solution_limit = self.solver_solution_limit
         params.time_limit.seconds = self.solver_time_limit_seconds
 
         logging.info(f"\nSolving TSP on fuel matrix ({n} stops, open path 0 -> {n-1}) using GUIDED_LOCAL_SEARCH...")

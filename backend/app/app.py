@@ -36,6 +36,11 @@ logging.basicConfig(
 app = Flask(__name__)
 CORS(app, resources={r"/*": {"origins": ["https://www.pathos.earth", "http://localhost:3000"]}})
 
+# Expose the (env-tunable) solver settings to the optimizer.
+# SOLVER_SOLUTION_LIMIT is the deterministic stop; SOLVER_TIME_LIMIT is a safety cap.
+app.config['SOLVER_SOLUTION_LIMIT'] = config.SOLVER_SOLUTION_LIMIT
+app.config['SOLVER_TIME_LIMIT'] = config.SOLVER_TIME_LIMIT
+
 try:
     optimizer = RouteOptimizer(app.config)
 except Exception as e:
@@ -216,6 +221,11 @@ def optimize_route():
     maintain_order     = bool(payload.get("maintainOrder", False))
     vehicle_weight_kg  = int(payload.get("vehicleWeightKg", 9000))
     fuel_type          = str(payload.get("fuelType", "diesel")).lower()
+    # Study mode: when true, also solve distance- and duration-optimal orderings
+    # and return all three (eco/distance/duration) with geometry + metrics.
+    compare_objectives = bool(payload.get("compareObjectives", False))
+    # Optional seed for reproducible Simulated Annealing (study pre-registration).
+    seed               = payload.get("seed")
 
     for i, s in enumerate(stops):
         c = s.get("coords")
@@ -332,7 +342,7 @@ def optimize_route():
                 logging.warning(f"Could not save matrices: {save_err}")
                 matrix_path = None
 
-            # ── Run optimizer ─────────────────────────────────────────────────
+            # ── Run optimizer (eco / carbon-optimal ordering) ─────────────────
             reordered = optimizer.optimize_route(
                 fuel_matrix=matrices['fuel_matrix'],
                 distance_matrix=matrices['distance_matrix'],
@@ -342,6 +352,7 @@ def optimize_route():
                 betas=betas,
                 base_vehicle_kg=vehicle_weight_kg,
                 location_names=location_names,
+                seed=seed,
             )
 
             logging.info("=== OPTIMIZER RAW OUTPUT ===")
@@ -415,6 +426,60 @@ def optimize_route():
             except Exception as metric_err:
                 logging.warning(f"Could not compute fuel metrics: {metric_err}")
 
+        # ── Objective comparison (study mode) ─────────────────────────────────
+        # Solve distance- and duration-optimal orderings on the SAME instance and
+        # evaluate all three (eco / distance / duration) with identical metrics and
+        # geometry. Enabled by "compareObjectives": true; default path is unchanged.
+        comparison = None
+        if (compare_objectives and not maintain_order and isinstance(reordered, list)
+                and all(isinstance(x, int) for x in reordered)):
+
+            def _evaluate_ordering(order):
+                """Full metrics + geometry (with OSM node IDs) for a stop ordering."""
+                od_stops = [stops[i] for i in order]
+                dist_km_o = round(sum(matrices['distance_matrix'][order[k]][order[k + 1]]
+                                      for k in range(len(order) - 1)), 2)
+                dur_min_o = round(sum(matrices['duration_matrix'][order[k]][order[k + 1]]
+                                      for k in range(len(order) - 1)), 1)
+                fuel_o = round(optimizer._route_cost(
+                    order, matrices['distance_matrix'], matrices['elevation_matrix'],
+                    matrices['speed_matrix'], weights, betas, vehicle_weight_kg,
+                ) * matrices['fuel_correction'], 2)
+                co2_o = round(fuel_o * matrix_builder.co2_kg_per_liter.get(fuel_type, 2.68), 2)
+                geom_o, node_ids = None, None
+                try:
+                    # annotations=nodes returns the OSM node sequence per leg, so the
+                    # study can compute exact shared-road-length Jaccard without a
+                    # separate map-matching pass (geometry is fully set by the order).
+                    r = requests.get(
+                        f"{format_route_url(od_stops, osrm_host)}&annotations=nodes",
+                        timeout=10,
+                    ).json()
+                    rt = r["routes"][0]
+                    geom_o = [[c[1], c[0]] for c in rt["geometry"]["coordinates"]]
+                    node_ids = [nid for leg in rt.get("legs", [])
+                                for nid in leg.get("annotation", {}).get("nodes", [])]
+                except Exception as geo_err:
+                    logging.warning(f"Comparison geometry fetch failed: {geo_err}")
+                return {
+                    "order":         order,
+                    "orderNames":    [location_names[i] for i in order],
+                    "distanceKm":    dist_km_o,
+                    "durationMin":   dur_min_o,
+                    "fuelLiters":    fuel_o,
+                    "co2Kg":         co2_o,
+                    "routeGeometry": geom_o,
+                    "nodeIds":       node_ids,
+                }
+
+            distance_order = optimizer._solve_tsp(matrices['distance_matrix'], location_names)
+            duration_order = optimizer._solve_tsp(matrices['duration_matrix'], location_names)
+            comparison = {
+                "eco":      _evaluate_ordering(reordered),
+                "distance": _evaluate_ordering(distance_order),
+                "duration": _evaluate_ordering(duration_order),
+            }
+
         return jsonify({
             "optimizedStops":       ordered_stops,
             "routeGeometry":        route_geometry_latlng,
@@ -434,6 +499,7 @@ def optimize_route():
             "matrixRunId":          run_id if not maintain_order else None,
             "modelLoaded":          matrices.get("model_loaded") if not maintain_order else None,
             "modelR2":              matrices.get("model_r2")     if not maintain_order else None,
+            "comparison":           comparison,
         })
 
     except Exception as e:
